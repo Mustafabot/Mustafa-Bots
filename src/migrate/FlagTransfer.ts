@@ -128,7 +128,7 @@ async function findFlagiconUsages(
       eicontinue: eicontinue as string | undefined,
     });
 
-    const pages = data.query.embeddedin as any[];
+    const pages = (data.query?.embeddedin ?? []) as any[];
     const titles: string[] = pages.map((p: any) => p.title);
 
     // 批量获取页面内容，每次 50 个
@@ -141,7 +141,7 @@ async function findFlagiconUsages(
         titles: batch.join('|'),
       });
 
-      const pagesObj = contentData.data.query.pages as ApiPage[];
+      const pagesObj = (contentData.data.query?.pages ?? {}) as ApiPage[];
       for (const pageId of Object.keys(pagesObj)) {
         const page = pagesObj[pageId as unknown as number];
         if (!page.revisions) continue;

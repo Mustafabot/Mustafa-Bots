@@ -44,7 +44,7 @@ async function fetchQueue(api: MediaWikiApi, pageTitle: string): Promise<{ entri
 		retry: 15,
 	} as Parameters<typeof api.post>[1]);
 
-	const pages = data.query.pages as ApiPage[];
+	const pages = (data.query?.pages ?? {}) as ApiPage[];
 	const page = Object.values(pages)[0];
 	if (!page || !page.revisions) {
 		throw new Error(`队列页 "${pageTitle}" 不存在或无法获取内容`);
@@ -213,7 +213,7 @@ async function undoLastEdit(
 			retry: 15,
 		} as Parameters<typeof api.post>[1]);
 
-		const pages = data.query.pages as ApiPage[];
+		const pages = (data.query?.pages ?? {}) as ApiPage[];
 		const page = Object.values(pages)[0];
 		if (!page || !page.revisions || page.revisions.length === 0) {
 			return { success: false, error: '页面无修订记录', noEdits: true };

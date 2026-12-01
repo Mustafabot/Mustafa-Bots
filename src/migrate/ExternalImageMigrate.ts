@@ -392,7 +392,7 @@ async function fetchWhitelist(api: MediaWikiApi): Promise<RegExp[]> {
 		titles: 'MediaWiki:External_image_whitelist',
 	}));
 
-	const page = Object.values(data.query.pages as ApiPage[])[0];
+	const page = Object.values((data.query?.pages ?? {}) as ApiPage[])[0];
 	if (!page || !page.revisions) {
 		console.error('Failed to get external image whitelist');
 		return [];
@@ -469,7 +469,7 @@ async function processPagesInBatches(
 		console.log(`\n=== 批次 ${batchIndex} ===`);
 		console.log(`gapcontinue: ${nextApcontinue === eol ? 'END_OF_LIST' : String(nextApcontinue)}`);
 
-		const batchTitles: string[] = Object.values(titlesData.query.pages as ApiPage[]).map((page: any) => page.title);
+		const batchTitles: string[] = Object.values((titlesData.query?.pages ?? {}) as ApiPage[]).map((page: any) => page.title);
 		console.log(`本批次获取 ${batchTitles.length} 个页面标题`);
 
 		const pages: PageInfo[] = [];
@@ -487,7 +487,7 @@ async function processPagesInBatches(
 				return data;
 			});
 
-			const batchPages: PageInfo[] = Object.values(contentData.query.pages as ApiPage[])
+			const batchPages: PageInfo[] = Object.values((contentData.query?.pages ?? {}) as ApiPage[])
 				.filter((page: any) => page.revisions?.length)
 				.map((page: any) => ({
 					title: page.title,
@@ -617,7 +617,7 @@ async function findAvailableFilename(
 			prop: 'imageinfo',
 			titles: candidates.join('|'),
 		}));
-		const pages = Object.values(data.query.pages as ApiPage[]);
+		const pages = Object.values((data.query?.pages ?? {}) as ApiPage[]);
 		const pageByTitle = new Map<string, ApiPage>();
 		for (const page of pages) {
 			pageByTitle.set(normalize(String(page.title)), page);
@@ -1494,7 +1494,7 @@ async function fetchSongboxImages(
 		titles: uncached.join('|'),
 	}));
 
-	const pages = Object.values(data.query.pages as ApiPage[]);
+	const pages = Object.values((data.query?.pages ?? {}) as ApiPage[]);
 	for (const page of pages) {
 		const title = page.title as string;
 		if (!page?.revisions?.[0]?.content) {

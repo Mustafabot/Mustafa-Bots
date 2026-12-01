@@ -130,7 +130,7 @@ function processPage(
 		}, {
 			retry: 15,
 		} as any);
-		const page = Object.values(data.query.pages as ApiPage[])[0];
+		const page = Object.values((data.query?.pages ?? {}) as ApiPage[])[0];
 		if (!page || !page.revisions) {
 			console.error('Failed to get external image whitelist');
 			return [];
@@ -187,7 +187,7 @@ function processPage(
 			apcontinue = data.continue?.gapcontinue ?? eol;
 			console.log(`gapcontinue: ${apcontinue === eol ? 'END_OF_LIST' : String(apcontinue)}`);
 
-			const batchTitles = Object.values(data.query.pages as ApiPage[]).map((page: any) => page.title);
+			const batchTitles = Object.values((data.query?.pages ?? {}) as ApiPage[]).map((page: any) => page.title);
 			allPageTitles.push(...batchTitles);
 			console.log(`本批次获取 ${batchTitles.length} 个页面标题`);
 
@@ -233,7 +233,7 @@ function processPage(
 				retry: 15,
 			} as any);
 
-			const batchPages = Object.values(data.query.pages as ApiPage[])
+			const batchPages = Object.values((data.query?.pages ?? {}) as ApiPage[])
 				.filter((page: any) => page.revisions?.length) as Array<{ title: string; revisions: Array<{ content: string }> }>;
 
 			for (const page of batchPages) {
