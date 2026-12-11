@@ -22,9 +22,9 @@ jobs:
       - name: Set Node Version
         uses: actions/setup-node@v7
         with:
-          # 与 AutoPatrol.yml / SiteStatistics.yml 保持一致：写死 24.4.1，
-          # 该版本 TLS 指纹能过 Cloudflare 校验，别改成宽版本
-          node-version: 24.4.1
+          # 与 AutoPatrol.yml / SiteStatistics.yml 保持同一条版本线；本工作流只跑
+          # typecheck / lint / 单测，不请求线上 wiki，因此不需要 --tls-cipher-list
+          node-version: lts/*
           cache: npm
           cache-dependency-path: |
             package-lock.json

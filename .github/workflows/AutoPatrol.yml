@@ -27,9 +27,16 @@ jobs:
       - name: Set Node Version
         uses: actions/setup-node@v7
         with:
-          node-version: 24.4.1
+          # 不锁版本：过 Cloudflare 靠的是下面 Run Script 步骤的 --tls-cipher-list，
+          # 与 Node 版本无关（"必须 24.4.1"的旧结论已作废）。lts/* 跟随最新 LTS。
+          node-version: lts/*
           cache: npm
       - name: Install dependencies
         run: npm ci
       - name: Run Script
+        # 萌百在 Cloudflare 后面：Node 默认 cipher list 的 TLS 指纹会被判成 bot。
+        # 把 ClientHello 的 cipher suites 换成一串常见的，JA3/JA4 指纹随之改变，不再触发验证码。
+        # 只在真正请求萌百的这一步注入，不影响 npm ci 与缓存上传。
+        env:
+          NODE_OPTIONS: --tls-cipher-list=DEFAULT@SECLEVEL=1
         run: npx tsx src/patrol/AutoPatrol.ts
