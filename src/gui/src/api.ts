@@ -20,6 +20,8 @@ import type {
 	StartTaskBody,
 	TaskDescriptor,
 	TaskRecord,
+	TemplateScanMeta,
+	TemplateScanSlice,
 	UploadTaskDraft,
 	UploadTaskSummary,
 } from './types';
@@ -103,6 +105,11 @@ export const api = {
 		list: () => request<{ scans: ScanResultMeta[] }>('/api/scans'),
 		page: (name: string, offset: number, limit: number) => request<ScanPageSlice>(`/api/scans/${seg(name)}?offset=${offset}&limit=${limit}`),
 		diff: (name: string, page: string) => request<ScanDiffResult>(`/api/scans/${seg(name)}/diff?page=${seg(page)}`),
+	},
+	templateScans: {
+		list: () => request<{ scans: TemplateScanMeta[] }>('/api/template-scans'),
+		page: (name: string, offset: number, limit: number) =>
+			request<TemplateScanSlice>(`/api/template-scans/${seg(name)}?offset=${offset}&limit=${limit}`),
 	},
 	history: {
 		list: () => request<{ tasks: HistoryTaskRow[] }>('/api/history'),

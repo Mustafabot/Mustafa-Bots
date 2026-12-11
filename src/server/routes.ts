@@ -17,7 +17,7 @@ import { PageTextService } from './pageText.js';
 import { readPage, writePage } from './pageWrite.js';
 import { parseQueueSaveRequest } from './queueRequest.js';
 import { RulesetPublisher, RulesetStore, draftBaseline, pageTitleFor, resolveRunRuleset, type RunRuleset } from './rulesets.js';
-import { ScanStore } from './scans.js';
+import { ScanStore, TemplateScanStore } from './scans.js';
 import { getSession } from './session.js';
 import { TaskRunner, type TaskRecord } from './taskRunner.js';
 import { clearUploads, listUploads, receiveUpload, resolveUpload } from './uploads.js';
@@ -31,6 +31,7 @@ export function createRouter(config: ServerConfig, runner: TaskRunner = new Task
 	const rulesets = new RulesetStore('data/gui/rulesets');
 	const uploadTasks = new TextDraftStore('data/gui/upload-tasks');
 	const scans = new ScanStore('data/gui/scans');
+	const templateScans = new TemplateScanStore('data/gui/scans');
 	const namespaces = new NamespaceService();
 	const categories = new CategoryService();
 	const pageText = new PageTextService();
@@ -117,13 +118,14 @@ export function createRouter(config: ServerConfig, runner: TaskRunner = new Task
 			if (url.pathname === '/api/task' && req.method === 'POST') {
 				readBody(req).then((body) => {
 					try {
-						const { descriptorId, values, rulesetName, rulesetContent, submitTitles, targets } = JSON.parse(body || '{}') as {
+						const { descriptorId, values, rulesetName, rulesetContent, submitTitles, targets, submitInstances } = JSON.parse(body || '{}') as {
 							descriptorId: string;
 							values: Record<string, string | number | boolean | string[]>;
 							rulesetName?: string;
 							rulesetContent?: string;
 							submitTitles?: string[];
 							targets?: string;
+							submitInstances?: unknown;
 						};
 						const descriptor = findDescriptor(descriptorId);
 						if (!descriptor) throw new Error(`未知任务 ${descriptorId}`);
@@ -153,6 +155,22 @@ export function createRouter(config: ServerConfig, runner: TaskRunner = new Task
 								writeFileSync(tempFile, rulesetSnapshot.content, 'utf-8');
 								injected.push(descriptor.configFileFlag, tempFile);
 							}
+						}
+						// 模板批处理的选中实例：结构由界面决定，服务端只做形状校验后原样落盘
+						if (submitInstances !== undefined) {
+							if (targets !== undefined || submitTitles !== undefined) {
+								throw new Error('submitInstances 与 submitTitles / targets 不能同时下发');
+							}
+							if (submitInstances === null || typeof submitInstances !== 'object' || Array.isArray(submitInstances)) {
+								throw new Error('submitInstances 必须是对象');
+							}
+							const items = (submitInstances as { items?: unknown }).items;
+							if (!Array.isArray(items) || items.length === 0) throw new Error('submitInstances.items 必须是非空数组');
+							const digest = createHash('sha1').update(JSON.stringify(submitInstances)).digest('hex').slice(0, 12);
+							const selectionFile = resolve('data/gui/runtime', `instances-${digest}.json`);
+							mkdirSync(dirname(selectionFile), { recursive: true });
+							writeFileSync(selectionFile, JSON.stringify(submitInstances), 'utf-8');
+							injected.push('--instances', selectionFile);
 						}
 						// 界面勾选的页面清单：脚本要读文件，所以由服务端落一个临时清单
 						if (submitTitles !== undefined) {
@@ -395,6 +413,26 @@ export function createRouter(config: ServerConfig, runner: TaskRunner = new Task
 				// 上限 1000：一次拖走上万条命中会把响应体撑到几十 MB
 				const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 1000) : 200;
 				const slice = scans.page(decodeURIComponent(scanMatch[1]), offset, limit);
+				if (!slice) {
+					sendJson(res, 404, { error: '扫描结果不存在' });
+					return;
+				}
+				sendJson(res, 200, slice);
+				return;
+			}
+
+			if (url.pathname === '/api/template-scans' && req.method === 'GET') {
+				sendJson(res, 200, { scans: templateScans.list() });
+				return;
+			}
+
+			const templateScanMatch = /^\/api\/template-scans\/([^/]+)$/.exec(url.pathname);
+			if (templateScanMatch && req.method === 'GET') {
+				const rawOffset = Number.parseInt(url.searchParams.get('offset') ?? '0', 10);
+				const rawLimit = Number.parseInt(url.searchParams.get('limit') ?? '200', 10);
+				const offset = Number.isFinite(rawOffset) && rawOffset > 0 ? rawOffset : 0;
+				const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 1000) : 200;
+				const slice = templateScans.page(decodeURIComponent(templateScanMatch[1]), offset, limit);
 				if (!slice) {
 					sendJson(res, 404, { error: '扫描结果不存在' });
 					return;

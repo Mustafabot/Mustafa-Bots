@@ -71,6 +71,8 @@ export interface StartTaskBody {
 	submitTitles?: string[];
 	/** 页面/分类清单原文，一行一个；服务端落文件后注入 --targets（与 submitTitles 互斥） */
 	targets?: string;
+	/** 模板批处理的选中实例；服务端落 JSON 后注入 --instances（与上面两者互斥） */
+	submitInstances?: TemplateSelection;
 }
 
 // ── 进度事件（镜像 src/core/progress.ts）──
@@ -167,6 +169,90 @@ export interface ScanPageSlice {
 	offset: number;
 	limit: number;
 	hits: ScanPageHit[];
+}
+
+// ── 模板批处理（镜像 src/template/scanFormat.ts 与 batchTransform.ts）──
+
+/** 六种操作 */
+export type BatchAction = 'add' | 'remove' | 'set' | 'append' | 'removeParam' | 'regexReplace';
+
+/** 一个可勾选的「已有模板实例」改动 */
+export interface TemplateInstanceHit {
+	key: string;
+	opId: string;
+	action: BatchAction;
+	template: string;
+	occurrence: number;
+	fingerprint: string;
+	param?: string;
+	before?: string;
+	after?: string;
+	line: number;
+	context: string;
+}
+
+/** 一个「待插入」条目（只能页级勾选） */
+export interface TemplateAdditionHit {
+	key: string;
+	opId: string;
+	template: string;
+	text: string;
+	position: string;
+	line: number;
+	context: string;
+}
+
+/** 规则命中不了的原因 */
+export interface TemplateMissHit {
+	opId: string;
+	reason: string;
+}
+
+/** 与规则名仅非首字母大小写不同的未命中提示 */
+export interface TemplateNearMiss {
+	template: string;
+	opId: string;
+}
+
+/** 单页扫描结果 */
+export interface TemplatePageScan {
+	title: string;
+	revid: number | null;
+	instances: TemplateInstanceHit[];
+	additions: TemplateAdditionHit[];
+	misses: TemplateMissHit[];
+	nearMisses: TemplateNearMiss[];
+}
+
+/** 扫描结果列表项 */
+export interface TemplateScanMeta {
+	version: 1;
+	wiki: 'zh' | 'cm';
+	fingerprint: string;
+	createdAt: number;
+	scanned: number;
+	hitCount: number;
+}
+
+/** `GET /api/template-scans/:name` 的一页结果（镜像 src/server/scans.ts 的 TemplateScanSlice） */
+export interface TemplateScanSlice {
+	meta: TemplateScanMeta;
+	/** 有命中的页总数 */
+	total: number;
+	offset: number;
+	limit: number;
+	pages: TemplatePageScan[];
+}
+
+/** 选中清单：服务端落临时 JSON 后注入 `--instances`，结构由脚本的 SelectionFile 定义 */
+export interface TemplateSelection {
+	version: 1;
+	wiki: 'zh' | 'cm';
+	/** 这批勾选来自哪个扫描结果，便于事后追溯 */
+	scanFile?: string;
+	/** 与扫描结果的指纹一致，脚本据此拒绝过期勾选 */
+	fingerprint: string;
+	items: Array<{ page: string; kind: 'instance' | 'addition'; opId: string; occurrence?: number; fingerprint?: string }>;
 }
 
 // ── 命名空间（镜像 src/server/namespaces.ts）──

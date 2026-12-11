@@ -147,6 +147,24 @@ export const DESCRIPTORS: TaskDescriptor[] = [
 			{ kind: 'boolean', flag: '--dry-run', label: '空跑，不提交任何刷新' },
 		],
 	},
+	{
+		id: 'template-batch',
+		label: '模板批处理',
+		entry: 'src/template/BatchTemplate.ts',
+		style: 'space',
+		page: 'template-batch',
+		configFileFlag: '--config-file',
+		configSource: 'rulesets',
+		progressFlag: '--progress-json',
+		quietFlag: '--quiet',
+		params: [
+			{ kind: 'positional', name: 'configPage', label: '配置页标题（用作断点标识）', index: 0 },
+			{ kind: 'boolean', flag: '--scan-only', label: '只扫描不修改，命中的实例落盘供勾选' },
+			{ kind: 'boolean', flag: '--dry-run', label: '空跑，不提交任何编辑' },
+			{ kind: 'boolean', flag: '--reset', label: '丢弃断点重跑' },
+			{ kind: 'number', flag: '--interval', label: '编辑间隔（毫秒）', default: 1500, min: 0 },
+		],
+	},
 ];
 
 export function findDescriptor(id: string): TaskDescriptor | undefined {

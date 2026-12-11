@@ -7,10 +7,11 @@ import { HistoryPage } from './pages/HistoryPage';
 import { LinkReplacePage } from './pages/LinkReplacePage';
 import { RunPage } from './pages/RunPage';
 import { TaskList } from './pages/TaskList';
+import { TemplateBatchPage } from './pages/TemplateBatchPage';
 import { TextReplacePage } from './pages/TextReplacePage';
 import { UploadPage } from './pages/UploadPage';
 
-type Route = { name: 'list' } | { name: 'task'; id: string } | { name: 'text-replace' } | { name: 'url-upload' } | { name: 'file-restore' } | { name: 'link-replace' } | { name: 'history' };
+type Route = { name: 'list' } | { name: 'task'; id: string } | { name: 'text-replace' } | { name: 'url-upload' } | { name: 'file-restore' } | { name: 'link-replace' } | { name: 'template-batch' } | { name: 'history' };
 
 /** 登录门状态：探测中 / 已认证 / 需登录 / 连不上服务 */
 type Gate = 'checking' | 'authed' | 'login' | 'offline';
@@ -26,6 +27,7 @@ const NAV: ReadonlyArray<{ title: string; items: ReadonlyArray<{ route: Route['n
 		items: [
 			{ route: 'text-replace', label: '文本替换', href: '#/text-replace', icon: 'type' },
 			{ route: 'link-replace', label: '链接替换', href: '#/link-replace', icon: 'link' },
+			{ route: 'template-batch', label: '模板批处理', href: '#/template-batch', icon: 'check' },
 			{ route: 'url-upload', label: 'URL 上传', href: '#/url-upload', icon: 'upload' },
 			{ route: 'file-restore', label: '文件还原', href: '#/file-restore', icon: 'rotate' },
 		],
@@ -42,6 +44,7 @@ const PAGE_META: Record<Route['name'], { group: string; title: string; descripti
 	task: { group: '工作台', title: '任务运行', description: '配置参数、启动任务，实时查看进度与输出。' },
 	'text-replace': { group: '批量作业', title: '文本替换', description: '在本地镜像中检索并逐页替换，带冲突检测与断点。' },
 	'link-replace': { group: '批量作业', title: '链接替换', description: '按规则重写内链、文件链接与模板参数。' },
+	'template-batch': { group: '批量作业', title: '模板批处理', description: '批量增删模板、改模板参数：扫描出逐实例改动，勾选后执行。' },
 	'url-upload': { group: '批量作业', title: 'URL 上传', description: '批量上传外站图片或本机文件到共享站。' },
 	'file-restore': { group: '批量作业', title: '文件还原', description: '按队列页恢复被删除的文件并撤销多余编辑。' },
 	history: { group: '记录', title: '历史记录', description: '过往任务的逐页改动与行级差异。' },
@@ -54,6 +57,7 @@ function parseHash(): Route {
 	if (hash.startsWith('/url-upload')) return { name: 'url-upload' };
 	if (hash.startsWith('/file-restore')) return { name: 'file-restore' };
 	if (hash.startsWith('/link-replace')) return { name: 'link-replace' };
+	if (hash.startsWith('/template-batch')) return { name: 'template-batch' };
 	if (hash.startsWith('/history')) return { name: 'history' };
 	return { name: 'list' };
 }
@@ -192,6 +196,7 @@ export function App(): React.JSX.Element {
 					{route.name === 'url-upload' && <UploadPage />}
 					{route.name === 'file-restore' && <FileRestorePage />}
 					{route.name === 'link-replace' && <LinkReplacePage />}
+					{route.name === 'template-batch' && <TemplateBatchPage />}
 					{route.name === 'history' && <HistoryPage />}
 				</div>
 			</div>

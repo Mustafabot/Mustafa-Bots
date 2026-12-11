@@ -4,9 +4,9 @@ import { DESCRIPTORS, findDescriptor } from './registry.js';
 import { buildArgv, validateValues } from './descriptor.js';
 import type { ParamSpec } from './descriptor.js';
 
-test('注册了六个描述符且 id 唯一', () => {
+test('注册了七个描述符且 id 唯一', () => {
 	const ids = DESCRIPTORS.map((d) => d.id);
-	assert.deepEqual(ids, ['text-replace', 'auto-patrol', 'url-upload', 'file-restore', 'link-replace', 'purge-backlinks']);
+	assert.deepEqual(ids, ['text-replace', 'auto-patrol', 'url-upload', 'file-restore', 'link-replace', 'purge-backlinks', 'template-batch']);
 	assert.equal(new Set(ids).size, ids.length);
 });
 
