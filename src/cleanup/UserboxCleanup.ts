@@ -1,11 +1,11 @@
 import Parser from 'wikiparser-node';
-import type { AstText } from 'wikiparser-node';
 import type { MwApiParams } from 'wiki-saikou';
 import type { ApiEditResponse, ApiQueryResponse } from 'types-mediawiki-response';
 import { createZhApi } from '../utils/createApi.js';
 import config from '../config.js';
 import clientlogin from '../clientlogin.js';
 import { buildTemplateNameMap } from '../utils/templateRedirects.js';
+import { normalizeTemplateName, removeTokenWithLine } from '../utils/templateName.js';
 import {
 	checkModerationQueued,
 	checkModerationQueuedError,
@@ -70,19 +70,6 @@ const api = createZhApi();
 
 function sleep(ms: number): Promise<void> {
 	return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-/** MediaWiki 标题归一化：下划线转空格、去首尾空白、首字母大写 */
-function normalizeTitle(title: string): string {
-	const cleaned = title.trim().replace(/_/g, ' ');
-	return cleaned ? cleaned[0].toUpperCase() + cleaned.slice(1) : cleaned;
-}
-
-/** 模板名归一化：命名空间前缀小写、主体按 normalizeTitle 处理 */
-function normalizeTemplateName(name: string): string {
-	const colon = name.indexOf(':');
-	if (colon === -1) return normalizeTitle(name);
-	return `${name.slice(0, colon).replace(/_/g, ' ').trim().toLowerCase()}:${normalizeTitle(name.slice(colon + 1))}`;
 }
 
 function parseArgs(args: string[]): CliArgs {
@@ -277,24 +264,6 @@ function collectUnauthorized(
 		}
 	}
 	return targets;
-}
-
-/**
- * 删除模板调用；独占一行（行首允许空白缩进）时连整行一起删除。
- * 原生 remove(true) 只处理行首无缩进的情形，故先删掉行首空白使该判定成立。
- */
-function removeTokenWithLine(token: Parser.TranscludeToken): void {
-	const prev = token.previousSibling;
-	if (prev?.type === 'text') {
-		const text = prev as AstText;
-		const data = text.data;
-		const lastNewline = data.lastIndexOf('\n');
-		const indent = data.slice(lastNewline + 1);
-		if (indent !== '' && indent.trim() === '') {
-			text.deleteData(lastNewline + 1, indent.length);
-		}
-	}
-	token.remove(true);
 }
 
 /** 生成单页移除计划；无需移除时返回 null。transcluded 表示该页是以被嵌入的形式展示 */

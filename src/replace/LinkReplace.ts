@@ -7,6 +7,7 @@ import { createZhApi } from '../utils/createApi.js';
 import config from '../config.js';
 import clientlogin from '../clientlogin.js';
 import { buildTemplateNameMap } from '../utils/templateRedirects.js';
+import { normalizeTemplateName } from '../utils/templateName.js';
 import { checkModerationQueued, checkModerationQueuedError, extractApiError, isPermissionDeniedError } from '../utils/retry.js';
 import { createEmitter, type EmitProgress } from '../core/progress.js';
 import type { MwApiParams } from 'wiki-saikou';
@@ -259,13 +260,6 @@ function isTitleDisplay(display: string, rule: PreparedRule, isDisambiguation: b
 	return displayMatchesRule(display, rule)
 		|| displayHidesSuffix(display, rule.fromTitle)
 		|| displayHidesSuffix(display, rule.toTitle);
-}
-
-/** 模板名归一化：命名空间前缀小写、主体按 normalizeTitle 处理 */
-function normalizeTemplateName(name: string): string {
-	const colon = name.indexOf(':');
-	if (colon === -1) return normalizeTitle(name);
-	return `${name.slice(0, colon).replace(/_/g, ' ').trim().toLowerCase()}:${normalizeTitle(name.slice(colon + 1))}`;
 }
 
 function splitFragment(title: string): [string, string | undefined] {
