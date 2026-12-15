@@ -53,6 +53,10 @@ export interface TemplateRulesetForm {
 	categories: string;
 	embeddedIn: string;
 	excludePages: string;
+	/** 扫描前命名空间筛选：勾选的命名空间编号；空数组 = 不限 */
+	filterNamespaces: number[];
+	/** 扫描前分类筛选：一行一个分类名；空串 = 不限 */
+	filterCategories: string;
 	operations: TemplateOperationForm[];
 }
 
@@ -84,6 +88,8 @@ export function emptyTemplateRuleset(): TemplateRulesetForm {
 		categories: '',
 		embeddedIn: '',
 		excludePages: '',
+		filterNamespaces: [],
+		filterCategories: '',
 		operations: [],
 	};
 }
@@ -138,16 +144,22 @@ export function encodeTemplateRuleset(form: TemplateRulesetForm): string {
 		return base;
 	});
 
+	const sources: Record<string, unknown> = {
+		pages: splitLines(form.pages),
+		categories: splitLines(form.categories),
+		embeddedIn: splitLines(form.embeddedIn),
+		excludePages: splitLines(form.excludePages),
+	};
+	const filterNamespaces = [...new Set(form.filterNamespaces.filter((id) => Number.isInteger(id) && id >= 0))];
+	if (filterNamespaces.length > 0) sources.filterNamespaces = filterNamespaces;
+	const filterCategories = [...new Set(splitLines(form.filterCategories))];
+	if (filterCategories.length > 0) sources.filterCategories = filterCategories;
+
 	return JSON.stringify(
 		{
 			wiki: form.wiki,
 			...(form.summary.trim() === '' ? {} : { summary: form.summary.trim() }),
-			sources: {
-				pages: splitLines(form.pages),
-				categories: splitLines(form.categories),
-				embeddedIn: splitLines(form.embeddedIn),
-				excludePages: splitLines(form.excludePages),
-			},
+			sources,
 			operations,
 			options: { interval: Number.isFinite(form.interval) ? form.interval : 1500 },
 		},
@@ -184,6 +196,14 @@ export function decodeTemplateRuleset(text: string): TemplateRulesetForm {
 		form.categories = joinLines(source.categories);
 		form.embeddedIn = joinLines(source.embeddedIn);
 		form.excludePages = joinLines(source.excludePages);
+		if (Array.isArray(source.filterNamespaces)) {
+			const ids: number[] = [];
+			for (const value of source.filterNamespaces) {
+				if (typeof value === 'number' && Number.isInteger(value) && value >= 0 && !ids.includes(value)) ids.push(value);
+			}
+			form.filterNamespaces = ids;
+		}
+		form.filterCategories = joinLines(source.filterCategories);
 	}
 	if (Array.isArray(record.operations)) {
 		form.operations = record.operations.map((item, index) => decodeOperation(item, index));
@@ -244,6 +264,9 @@ export function validateTemplateRulesetForm(form: TemplateRulesetForm): string[]
 	if (form.operations.length === 0) issues.push('至少要有一条操作');
 	if (splitLines(form.pages).length === 0 && splitLines(form.categories).length === 0 && splitLines(form.embeddedIn).length === 0) {
 		issues.push('页面来源至少填一个：显式页面、分类、或嵌入某模板的页面');
+	}
+	if (form.filterNamespaces.some((id) => !Number.isInteger(id) || id < 0)) {
+		issues.push('命名空间筛选只能包含非负整数编号');
 	}
 
 	form.operations.forEach((operation, index) => {

@@ -22,6 +22,8 @@ function form(overrides: Partial<TemplateRulesetForm> = {}): TemplateRulesetForm
 		categories: '',
 		embeddedIn: '',
 		excludePages: '',
+		filterNamespaces: [],
+		filterCategories: '',
 		operations: [{ ...emptyOperation('remove', 1), id: 'op1', template: '待翻译' }],
 		...overrides,
 	};
@@ -146,4 +148,39 @@ test('操作摘要把模板名带出来', () => {
 	const operation = { ...emptyOperation('set', 1), template: 'XX', paramText: 'a', value: '1' };
 	assert.match(describeOperation(operation), /XX/);
 	assert.equal(ACTION_OPTIONS.length, 6);
+});
+
+test('编码：筛选为空时不写键；非空时写入并去重', () => {
+	const plain = JSON.parse(encodeTemplateRuleset(form())) as Record<string, any>;
+	assert.equal('filterNamespaces' in plain.sources, false);
+	assert.equal('filterCategories' in plain.sources, false);
+
+	const filtered = JSON.parse(
+		encodeTemplateRuleset(
+			form({
+				filterNamespaces: [0, 10, 0, -1],
+				filterCategories: 'Category:X\n\nCategory:Y\nCategory:X',
+			}),
+		),
+	) as Record<string, any>;
+	assert.deepEqual(filtered.sources.filterNamespaces, [0, 10]);
+	assert.deepEqual(filtered.sources.filterCategories, ['Category:X', 'Category:Y']);
+});
+
+test('解码：筛选字段往返；非法编号被忽略', () => {
+	const original = form({ filterNamespaces: [0, 10], filterCategories: 'Category:X\nCategory:Y' });
+	const decoded = decodeTemplateRuleset(encodeTemplateRuleset(original));
+	assert.deepEqual(decoded.filterNamespaces, [0, 10]);
+	assert.equal(decoded.filterCategories, 'Category:X\nCategory:Y');
+
+	const bad = decodeTemplateRuleset(
+		JSON.stringify({ sources: { filterNamespaces: [0, '1', -2, 4.5, 14], filterCategories: ['A', 2] } }),
+	);
+	assert.deepEqual(bad.filterNamespaces, [0, 14]);
+	assert.equal(bad.filterCategories, 'A');
+});
+
+test('校验：命名空间筛选里的非法编号被拦下', () => {
+	const issues = validateTemplateRulesetForm(form({ filterNamespaces: [-1] }));
+	assert.ok(issues.some((item) => item.includes('命名空间筛选')));
 });

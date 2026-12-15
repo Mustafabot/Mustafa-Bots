@@ -41,6 +41,10 @@ export interface BatchSources {
 	categories?: string[];
 	embeddedIn?: string[];
 	excludePages?: string[];
+	/** 扫描前命名空间筛选：只保留这些编号的命名空间；缺省或空数组 = 不限 */
+	filterNamespaces?: number[];
+	/** 扫描前分类筛选：只保留属于任一分类的页面；缺省或空数组 = 不限 */
+	filterCategories?: string[];
 }
 
 /** 规则集 */
@@ -85,16 +89,61 @@ export function parseBatchRuleset(text: string): BatchRuleset {
 	}
 	const options = record.options;
 	const interval = options && typeof options === 'object' ? (options as Record<string, unknown>).interval : undefined;
-	const sources = record.sources;
 	return {
 		wiki,
 		summary: typeof record.summary === 'string' ? record.summary : undefined,
-		sources: sources && typeof sources === 'object' ? (sources as BatchSources) : {},
+		sources: parseSources(record.sources),
 		operations: operations.map((item, index) => parseOperation(item, index)),
 		options: {
 			interval: typeof interval === 'number' && Number.isFinite(interval) && interval >= 0 ? interval : DEFAULT_INTERVAL,
 		},
 	};
+}
+
+/**
+ * 页面来源与扫描前筛选。
+ *
+ * 在原对象上就地规范化并保持既有键序；未给的筛选字段不补默认值，
+ * 这样旧规则集的 JSON 序列化结果与指纹都不变。
+ */
+function parseSources(raw: unknown): BatchSources {
+	if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return {};
+	const sources = { ...(raw as Record<string, unknown>) } as BatchSources;
+
+	const filterNamespaces = (raw as Record<string, unknown>).filterNamespaces;
+	if (filterNamespaces !== undefined) {
+		if (!Array.isArray(filterNamespaces)) {
+			throw new Error('sources.filterNamespaces 必须是命名空间编号数组（非负整数）');
+		}
+		const normalized: number[] = [];
+		for (const value of filterNamespaces) {
+			if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
+				throw new Error('sources.filterNamespaces 必须是命名空间编号数组（非负整数）');
+			}
+			if (!normalized.includes(value)) normalized.push(value);
+		}
+		if (normalized.length === 0) delete sources.filterNamespaces;
+		else sources.filterNamespaces = normalized;
+	}
+
+	const filterCategories = (raw as Record<string, unknown>).filterCategories;
+	if (filterCategories !== undefined) {
+		if (!Array.isArray(filterCategories)) {
+			throw new Error('sources.filterCategories 必须是字符串数组');
+		}
+		const normalized: string[] = [];
+		for (const value of filterCategories) {
+			if (typeof value !== 'string') {
+				throw new Error('sources.filterCategories 必须是字符串数组');
+			}
+			const trimmed = value.trim();
+			if (trimmed !== '' && !normalized.includes(trimmed)) normalized.push(trimmed);
+		}
+		if (normalized.length === 0) delete sources.filterCategories;
+		else sources.filterCategories = normalized;
+	}
+
+	return sources;
 }
 
 function parseOperation(item: unknown, index: number): BatchOperation {

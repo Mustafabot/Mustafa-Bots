@@ -10,6 +10,9 @@
  * - 只给规则集：全量执行（命令行手工用，不做勾选）；
  * - `--scan-only`：只扫描，结果落 data/gui/scans/tmpl_<wiki>_<指纹12>.json；
  * - `--instances`：只执行选中清单里的实例/页。
+ *
+ * 规则集的 `sources.filterNamespaces` / `sources.filterCategories` 会在抓取正文前
+ * 先筛掉不符合的页面（命名空间按标题前缀识别，分类只展开直属成员）。
  */
 import process from 'process';
 import { readFileSync } from 'node:fs';
@@ -37,6 +40,14 @@ import {
 import { applyOperations, collectTemplateNames, additionKey, instanceKey } from './batchTransform.js';
 import { checkpointPath, loadCheckpoint, saveCheckpoint } from './checkpoint.js';
 import { SCAN_DIR, writeScanResult, type NearMiss, type PageScan, type ScanResult } from './scanFormat.js';
+import {
+	buildNamespaceIndex,
+	filterTitles,
+	namespaceIdOfTitle,
+	normalizeCategoryTitle,
+	type SiteinfoNamespace,
+	type SiteinfoNamespaceAlias,
+} from './sourceFilter.js';
 
 const USAGE = `批量模板编辑
 
@@ -51,6 +62,8 @@ const USAGE = `批量模板编辑
   --instances           只执行选中清单里的实例/页
   --reset               丢弃断点重跑
   --dry-run             空跑，照发 edit 事件但不提交
+  规则集可写 sources.filterNamespaces（命名空间编号数组）与 sources.filterCategories
+  （分类名数组），在抓取正文前先行筛选页面。
 `;
 
 interface CliArgs {
@@ -195,7 +208,7 @@ async function main(): Promise<void> {
 	emit({ type: 'start', task: `批量模板编辑（${WIKI_LABEL[wiki]}）` });
 	emit({ type: 'phase', name: '收集页面' });
 	const sources = ruleset.sources;
-	let titles = await resolveTitles(api, sources);
+	let titles = await resolveTitles(api, sources, { log, emit });
 	if (args.limit > 0) titles = titles.slice(0, args.limit);
 	log(`待处理页面 ${titles.length} 个`);
 	if (titles.length === 0) {
@@ -226,22 +239,104 @@ async function loadRulesetText(args: CliArgs): Promise<string> {
 	return page.content;
 }
 
-/** 解析页面来源：三个来源并集，再扣掉排除清单 */
-async function resolveTitles(api: MediaWikiApi, sources: BatchRuleset['sources']): Promise<string[]> {
+interface ResolveHooks {
+	log: (message: string) => void;
+	emit: ReturnType<typeof createEmitter>;
+}
+
+/** 解析页面来源：三个来源并集，扣掉排除清单，再按命名空间 / 分类筛选（都在扫描前） */
+async function resolveTitles(api: MediaWikiApi, sources: BatchRuleset['sources'], hooks: ResolveHooks): Promise<string[]> {
 	const titles = new Set<string>();
 	for (const title of sources.pages ?? []) {
 		const trimmed = title.trim();
 		if (trimmed !== '') titles.add(trimmed);
 	}
+	// 来源分类与筛选分类可能指向同一个分类，成员只抓一次
+	const categoryCache = new Map<string, string[]>();
+	const loadCategory = async (raw: string): Promise<string[] | null> => {
+		const normalized = normalizeCategoryTitle(raw);
+		if (normalized === '') return null;
+		const cached = categoryCache.get(normalized);
+		if (cached !== undefined) return cached;
+		const members = await fetchCategoryMembers(api, normalized);
+		categoryCache.set(normalized, members);
+		return members;
+	};
 	for (const category of sources.categories ?? []) {
-		const normalized = /^(category|分类|cat):/i.test(category) ? category : `Category:${category}`;
-		for (const member of await fetchCategoryMembers(api, normalized)) titles.add(member);
+		const members = await loadCategory(category);
+		if (members === null) continue;
+		for (const member of members) titles.add(member);
 	}
 	for (const template of sources.embeddedIn ?? []) {
 		for (const member of await fetchEmbeddedIn(api, template)) titles.add(member);
 	}
+	const collected = titles.size;
 	for (const title of sources.excludePages ?? []) titles.delete(title.trim());
-	return [...titles];
+	const stages = [`来源去重后 ${collected} 页`];
+	if (titles.size !== collected) stages.push(`排除后 ${titles.size} 页`);
+
+	let result = [...titles];
+	const filterNamespaces = sources.filterNamespaces;
+	if (filterNamespaces !== undefined && filterNamespaces.length > 0) {
+		const { index, ids } = await fetchNamespaceIndex(api);
+		for (const id of filterNamespaces) {
+			if (!ids.has(id)) {
+				hooks.emit({ type: 'log', level: 'warn', message: `命名空间筛选：站点没有编号为 ${id} 的命名空间` });
+			}
+		}
+		result = filterTitles(result, {
+			namespaces: {
+				allowed: new Set(filterNamespaces),
+				idOf: (title) => namespaceIdOfTitle(title, index),
+			},
+		});
+		stages.push(`命名空间筛选后 ${result.length} 页`);
+	}
+
+	const filterCategories = sources.filterCategories;
+	if (filterCategories !== undefined && filterCategories.length > 0) {
+		const members = new Set<string>();
+		for (const category of filterCategories) {
+			const normalized = normalizeCategoryTitle(category);
+			if (normalized === '') continue;
+			const list = (await loadCategory(normalized)) ?? [];
+			if (list.length === 0) {
+				hooks.emit({ type: 'log', level: 'warn', message: `分类筛选 ${normalized} 没有成员` });
+			}
+			for (const member of list) members.add(member);
+		}
+		result = filterTitles(result, { categoryMembers: members });
+		stages.push(`分类筛选后 ${result.length} 页`);
+	}
+
+	const summary = `页面收集：${stages.join(' → ')}`;
+	hooks.log(summary);
+	hooks.emit({ type: 'log', level: 'info', message: summary });
+	return result;
+}
+
+interface NamespaceIndex {
+	index: Map<string, number>;
+	/** 本站存在的命名空间编号，用于提示配置里写错的编号 */
+	ids: Set<number>;
+}
+
+/** 取 siteinfo 的命名空间名与别名，供按标题前缀识别命名空间 */
+async function fetchNamespaceIndex(api: MediaWikiApi): Promise<NamespaceIndex> {
+	const { data } = (await api.post({
+		action: 'query',
+		format: 'json',
+		formatversion: '2',
+		meta: 'siteinfo',
+		siprop: 'namespaces|namespacealiases',
+	})) as { data: any };
+	const namespaceMap = (data?.query?.namespaces ?? {}) as Record<string, SiteinfoNamespace>;
+	const namespaces = Object.values(namespaceMap);
+	const aliases = (data?.query?.namespacealiases ?? []) as SiteinfoNamespaceAlias[];
+	return {
+		index: buildNamespaceIndex(namespaces, aliases),
+		ids: new Set(namespaces.map((item) => item.id)),
+	};
 }
 
 async function fetchEmbeddedIn(api: MediaWikiApi, template: string): Promise<string[]> {

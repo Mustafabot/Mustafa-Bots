@@ -119,3 +119,64 @@ test('缺省摘要列出涉及的模板', () => {
 	);
 	assert.equal(defaultSummary(ruleset), '批量模板编辑：待翻译、XX');
 });
+
+test('筛选字段：解析、去重；未提供时不写入也不改变旧指纹', () => {
+	const plain = parse(json([{ id: 'a', action: 'remove', template: 'T' }]));
+	assert.equal('filterNamespaces' in plain.sources, false);
+	assert.equal('filterCategories' in plain.sources, false);
+
+	const filtered = parse(
+		JSON.stringify({
+			wiki: 'zh',
+			sources: {
+				pages: ['A'],
+				filterNamespaces: [0, 0, 10],
+				filterCategories: [' Category:X ', '', 'Category:Y', 'Category:X'],
+			},
+			operations: [{ id: 'a', action: 'remove', template: 'T' }],
+		}),
+	);
+	assert.deepEqual(filtered.sources.filterNamespaces, [0, 10]);
+	assert.deepEqual(filtered.sources.filterCategories, ['Category:X', 'Category:Y']);
+
+	const emptyFilters = parse(
+		JSON.stringify({
+			wiki: 'zh',
+			sources: { pages: ['A'], filterNamespaces: [], filterCategories: [] },
+			operations: [{ id: 'a', action: 'remove', template: 'T' }],
+		}),
+	);
+	assert.equal('filterNamespaces' in emptyFilters.sources, false);
+	assert.equal('filterCategories' in emptyFilters.sources, false);
+	assert.equal(rulesetFingerprint(plain, ['A']), rulesetFingerprint(emptyFilters, ['A']));
+});
+
+test('筛选字段：类型不对逐条抛错，筛选变化改变指纹', () => {
+	const base = { operations: [{ id: 'a', action: 'remove', template: 'T' }] };
+	assert.throws(
+		() => parse(JSON.stringify({ ...base, sources: { pages: ['A'], filterNamespaces: '0' } })),
+		/filterNamespaces 必须是/,
+	);
+	assert.throws(
+		() => parse(JSON.stringify({ ...base, sources: { pages: ['A'], filterNamespaces: [0, -1] } })),
+		/filterNamespaces 必须是/,
+	);
+	assert.throws(
+		() => parse(JSON.stringify({ ...base, sources: { pages: ['A'], filterNamespaces: [0, 1.5] } })),
+		/filterNamespaces 必须是/,
+	);
+	assert.throws(
+		() => parse(JSON.stringify({ ...base, sources: { pages: ['A'], filterCategories: 'X' } })),
+		/filterCategories 必须是/,
+	);
+	assert.throws(
+		() => parse(JSON.stringify({ ...base, sources: { pages: ['A'], filterCategories: [1] } })),
+		/filterCategories 必须是/,
+	);
+
+	const unfiltered = parse(JSON.stringify({ ...base, sources: { pages: ['A'] } }));
+	const byNs = parse(JSON.stringify({ ...base, sources: { pages: ['A'], filterNamespaces: [0] } }));
+	const byCat = parse(JSON.stringify({ ...base, sources: { pages: ['A'], filterCategories: ['Category:X'] } }));
+	assert.notEqual(rulesetFingerprint(unfiltered, ['A']), rulesetFingerprint(byNs, ['A']));
+	assert.notEqual(rulesetFingerprint(unfiltered, ['A']), rulesetFingerprint(byCat, ['A']));
+});

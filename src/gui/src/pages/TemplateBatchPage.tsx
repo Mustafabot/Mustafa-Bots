@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api } from '../api';
 import { LogView } from '../components/LogView';
+import { NamespaceFilter } from '../components/NamespaceFilter';
 import { ProgressPanel } from '../components/ProgressPanel';
 import { TemplateScanTree } from '../components/TemplateScanTree';
 import { useTaskRun, type TaskDoneInfo } from '../hooks/useTaskRun';
@@ -20,7 +21,7 @@ import {
 	type TemplateOperationForm,
 	type TemplateRulesetForm,
 } from '../templateRulesetCodec';
-import type { BatchAction, TaskDescriptor, TemplateScanSlice } from '../types';
+import type { BatchAction, NamespaceInfo, TaskDescriptor, TemplateScanSlice } from '../types';
 
 /** 一页最多取多少条命中（服务端上限 1000） */
 const PAGE_LIMIT = 1000;
@@ -34,12 +35,28 @@ export function TemplateBatchPage(): React.JSX.Element {
 	const [scanFile, setScanFile] = useState<string | null>(null);
 	const [selected, setSelected] = useState<Map<string, Set<string>>>(new Map());
 	const [resetCheckpoint, setResetCheckpoint] = useState(false);
+	const [namespaces, setNamespaces] = useState<NamespaceInfo[]>([]);
 	// JSON 原文面板：规则集是唯一来源，给一个能整体复制/粘贴的出口
 	const [jsonOpen, setJsonOpen] = useState(false);
 	const [jsonText, setJsonText] = useState('');
 
 	const { task, events, busy, error, start, abort } = useTaskRun(handleDone);
 	const running = task?.status === 'running';
+
+	// 命名空间列表随站点切换重新拉取；筛选编号保留（编号在各站通用，名称以当前站为准）
+	useEffect(() => {
+		let alive = true;
+		api.namespaces(form.wiki)
+			.then((result) => {
+				if (alive) setNamespaces(result.namespaces);
+			})
+			.catch((reason: unknown) => {
+				if (alive) setNotice({ text: reason instanceof ApiError ? reason.message : '加载命名空间失败', kind: 'error' });
+			});
+		return () => {
+			alive = false;
+		};
+	}, [form.wiki]);
 
 	/** 扫描跑完后自动载入结果并全选，省掉一次点击 */
 	function handleDone(info: TaskDoneInfo): void {
@@ -182,6 +199,27 @@ export function TemplateBatchPage(): React.JSX.Element {
 			<div className="field">
 				<label htmlFor="tb-exclude">排除页面（一行一个，从上面三个来源里扣掉）</label>
 				<textarea id="tb-exclude" rows={2} value={form.excludePages} onChange={(event) => setForm((prev) => ({ ...prev, excludePages: event.target.value }))} />
+			</div>
+			<h3>筛选（可选，扫描前生效）</h3>
+			<p className="hint">筛选在收集页面之后、抓取正文之前执行：被筛掉的页面不会扫描，也不计入扫过页数；不设筛选则保持原样。</p>
+			<div className="field">
+				<label>命名空间（不勾选 = 不限）</label>
+				<NamespaceFilter
+					namespaces={namespaces}
+					selected={form.filterNamespaces}
+					disabled={running}
+					onChange={(filterNamespaces) => setForm((prev) => ({ ...prev, filterNamespaces }))}
+				/>
+			</div>
+			<div className="field">
+				<label htmlFor="tb-filter-cats">分类筛选（一行一个，只保留属于所列任一分类的页面；留空不限）</label>
+				<textarea
+					id="tb-filter-cats"
+					rows={2}
+					value={form.filterCategories}
+					onChange={(event) => setForm((prev) => ({ ...prev, filterCategories: event.target.value }))}
+				/>
+				<span className="hint">只展开直属成员，不含子分类与文件；与上面的分类来源取交集。</span>
 			</div>
 			<div className="tb-grid">
 				<div className="field">
