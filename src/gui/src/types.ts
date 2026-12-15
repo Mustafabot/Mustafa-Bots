@@ -229,6 +229,8 @@ export interface TemplateScanMeta {
 	version: 1;
 	wiki: 'zh' | 'cm';
 	fingerprint: string;
+	/** 规则集自身（不含页面清单）的指纹，选中清单据此校验规则集是否被改过 */
+	rulesetHash?: string;
 	createdAt: number;
 	scanned: number;
 	hitCount: number;
@@ -250,8 +252,10 @@ export interface TemplateSelection {
 	wiki: 'zh' | 'cm';
 	/** 这批勾选来自哪个扫描结果，便于事后追溯 */
 	scanFile?: string;
-	/** 与扫描结果的指纹一致，脚本据此拒绝过期勾选 */
+	/** 与扫描结果的指纹一致（旧版脚本用它整体校验规则集 + 页面清单） */
 	fingerprint: string;
+	/** 规则集自身指纹：扫描后仅页面来源成员变化时选中清单仍可执行 */
+	rulesetHash?: string;
 	items: Array<{ page: string; kind: 'instance' | 'addition'; opId: string; occurrence?: number; fingerprint?: string }>;
 }
 

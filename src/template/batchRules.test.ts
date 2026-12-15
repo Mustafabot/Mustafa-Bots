@@ -5,6 +5,7 @@ import {
 	defaultSummary,
 	parseBatchRuleset,
 	rulesetFingerprint,
+	rulesetHash,
 	validateBatchRuleset,
 	type BatchRuleset,
 } from './batchRules.js';
@@ -107,6 +108,18 @@ test('指纹：标题顺序无关，规则变化则变', () => {
 	assert.equal(rulesetFingerprint(base, ['A', 'B']), rulesetFingerprint(same, ['B', 'A']));
 	assert.notEqual(rulesetFingerprint(base, ['A', 'B']), rulesetFingerprint(changed, ['A', 'B']));
 	assert.notEqual(rulesetFingerprint(base, ['A']), rulesetFingerprint(base, ['A', 'B']));
+});
+
+test('规则集指纹：只随规则集/来源配置变化，不支持传入页面清单', () => {
+	const base = parse(json([{ id: 'a', action: 'remove', template: 'T' }]));
+	const same = parse(json([{ id: 'a', action: 'remove', template: 'T' }]));
+	const changedOp = parse(json([{ id: 'a', action: 'remove', template: 'U' }]));
+	const changedSource = parse(JSON.stringify({ wiki: 'zh', sources: { pages: ['A'], filterNamespaces: [0] }, operations: [{ id: 'a', action: 'remove', template: 'T' }] }));
+
+	assert.equal(rulesetHash(base), rulesetHash(same));
+	assert.notEqual(rulesetHash(base), rulesetHash(changedOp));
+	assert.notEqual(rulesetHash(base), rulesetHash(changedSource));
+	assert.match(rulesetHash(base), /^[0-9a-f]{40}$/);
 });
 
 test('缺省摘要列出涉及的模板', () => {

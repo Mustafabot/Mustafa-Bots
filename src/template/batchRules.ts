@@ -318,13 +318,30 @@ export function paramCandidates(operation: BatchOperation): string[] {
 	return Array.isArray(param) ? param : [param];
 }
 
-/** 规则集 + 展开后的页面清单的指纹，用于扫描文件名、断点、选中清单校验 */
-export function rulesetFingerprint(ruleset: BatchRuleset, titles: readonly string[]): string {
-	const payload = JSON.stringify({
+/** 规则集载荷（不含展开后的页面清单），字段顺序固定以保持指纹稳定 */
+function rulesetPayload(ruleset: BatchRuleset): Pick<BatchRuleset, 'wiki' | 'sources' | 'operations' | 'options'> {
+	return {
 		wiki: ruleset.wiki,
 		sources: ruleset.sources,
 		operations: ruleset.operations,
 		options: ruleset.options,
+	};
+}
+
+/**
+ * 规则集自身（不含展开后的页面清单）的指纹。
+ *
+ * 选中清单用它判断「扫描后规则集或来源配置有没有被改过」；页面来源在扫描与执行之间
+ * 发生成员变化（如嵌入模板的页面增删）不应让选中清单失效，否则动态来源几乎无法执行。
+ */
+export function rulesetHash(ruleset: BatchRuleset): string {
+	return createHash('sha1').update(JSON.stringify(rulesetPayload(ruleset))).digest('hex');
+}
+
+/** 规则集 + 展开后的页面清单的指纹，用于扫描文件名、断点、旧版选中清单校验 */
+export function rulesetFingerprint(ruleset: BatchRuleset, titles: readonly string[]): string {
+	const payload = JSON.stringify({
+		...rulesetPayload(ruleset),
 		titles: [...new Set(titles)].sort(),
 	});
 	return createHash('sha1').update(payload).digest('hex');

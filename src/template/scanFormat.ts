@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { BatchRuleset } from './batchRules.js';
+import { rulesetHash, type BatchRuleset } from './batchRules.js';
 import type { AdditionHit, InstanceHit, MissHit } from './batchTransform.js';
 
 /** 扫描结果目录 */
@@ -38,6 +38,8 @@ export interface ScanResult {
 	version: 1;
 	wiki: 'zh' | 'cm';
 	fingerprint: string;
+	/** 规则集自身（不含页面清单）的指纹，选中清单据此校验规则集是否变更；旧结果读取时补算 */
+	rulesetHash?: string;
 	createdAt: number;
 	ruleset: BatchRuleset;
 	scanned: number;
@@ -56,9 +58,17 @@ export function scanFileName(wiki: 'zh' | 'cm', fingerprint: string): string {
 export function writeScanResult(dir: string, result: ScanResult): string {
 	mkdirSync(dir, { recursive: true });
 	pruneScanResults(dir);
+	const withHash = ensureRulesetHash(result);
 	const name = scanFileName(result.wiki, result.fingerprint);
-	writeFileSync(join(dir, name), JSON.stringify(result), 'utf8');
+	writeFileSync(join(dir, name), JSON.stringify(withHash), 'utf8');
 	return name;
+}
+
+/** 补算规则集指纹：新结果由写入方带上，旧结果读取时也能拿到 */
+function ensureRulesetHash(result: ScanResult): ScanResult {
+	if (typeof result.rulesetHash === 'string' && result.rulesetHash !== '') return result;
+	if (result.ruleset === null || typeof result.ruleset !== 'object') return result;
+	return { ...result, rulesetHash: rulesetHash({ ...result.ruleset, wiki: result.wiki }) };
 }
 
 /** 读扫描结果；格式版本不符或文件不存在返回 null */
@@ -73,7 +83,7 @@ export function readScanResult(dir: string, name: string): ScanResult | null {
 	try {
 		const parsed = JSON.parse(text) as ScanResult;
 		if (parsed.version !== 1 || !Array.isArray(parsed.pages)) return null;
-		return parsed;
+		return ensureRulesetHash(parsed);
 	} catch {
 		return null;
 	}

@@ -82,7 +82,8 @@ export class TemplateScanStore {
 		if (!TEMPLATE_SCAN_PATTERN.test(name)) return null;
 		const result = readTemplateScan(this.dir, name);
 		if (!result) return null;
-		const { pages, ...meta } = result;
+		const { pages, ruleset, ...meta } = result;
+		void ruleset;
 		const hitCount = pages.reduce((sum, page) => sum + page.instances.length + page.additions.length, 0);
 		return {
 			meta: { ...meta, hitCount },

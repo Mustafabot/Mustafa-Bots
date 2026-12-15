@@ -155,7 +155,14 @@ export function TemplateBatchPage(): React.JSX.Element {
 			descriptorId: descriptor.id,
 			values,
 			rulesetContent: encodeTemplateRuleset(form),
-			submitInstances: { version: 1, wiki: form.wiki, scanFile: scanFile ?? undefined, fingerprint: slice.meta.fingerprint, items },
+			submitInstances: {
+				version: 1,
+				wiki: form.wiki,
+				scanFile: scanFile ?? undefined,
+				fingerprint: slice.meta.fingerprint,
+				rulesetHash: slice.meta.rulesetHash,
+				items,
+			},
 		});
 	};
 

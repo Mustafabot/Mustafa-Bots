@@ -34,6 +34,7 @@ import {
 	defaultSummary,
 	parseBatchRuleset,
 	rulesetFingerprint,
+	rulesetHash,
 	validateBatchRuleset,
 	type BatchRuleset,
 } from './batchRules.js';
@@ -86,6 +87,8 @@ interface SelectionFile {
 	wiki: string;
 	scanFile?: string;
 	fingerprint: string;
+	/** 规则集自身指纹（不含展开后的页面清单）；有它时执行阶段不再要求来源展开结果不变 */
+	rulesetHash?: string;
 	items: Array<{ page: string; kind: 'instance' | 'addition'; opId: string; occurrence?: number; fingerprint?: string }>;
 }
 
@@ -207,23 +210,52 @@ async function main(): Promise<void> {
 
 	emit({ type: 'start', task: `批量模板编辑（${WIKI_LABEL[wiki]}）` });
 	emit({ type: 'phase', name: '收集页面' });
-	const sources = ruleset.sources;
-	let titles = await resolveTitles(api, sources, { log, emit });
-	if (args.limit > 0) titles = titles.slice(0, args.limit);
-	log(`待处理页面 ${titles.length} 个`);
-	if (titles.length === 0) {
-		emit({ type: 'done', summary: { scanned: 0, hits: 0 } });
-		return;
-	}
+	const rulesetForHash = { ...ruleset, wiki };
+	const currentRulesetHash = rulesetHash(rulesetForHash);
+	let titles: string[];
+	let fingerprint: string;
+	let selection: Map<string, Map<string, string>> | undefined;
 
-	const fingerprint = rulesetFingerprint({ ...ruleset, wiki }, titles);
+	if (args.instances !== undefined) {
+		const file = readSelectionFile(args.instances);
+		selection = selectionMap(file);
+		if (file.rulesetHash !== undefined) {
+			// 新选中清单：只校验规则集/来源配置没变，页面来源在扫描后的成员增删不影响执行
+			if (file.rulesetHash !== currentRulesetHash) {
+				throw new Error('选中清单使用的规则集或页面来源已变更（规则集指纹不匹配），请重新扫描后再选');
+			}
+			titles = [...selection.keys()];
+			if (args.limit > 0) titles = titles.slice(0, args.limit);
+			fingerprint = rulesetFingerprint(rulesetForHash, titles);
+			const message = `按选中清单执行 ${titles.length} 页（不展开页面来源）`;
+			log(message);
+			emit({ type: 'log', level: 'info', message });
+		} else {
+			// 旧选中清单没有规则集指纹：保留旧行为，用当前来源展开后的页面清单整体校验
+			titles = await resolveTitles(api, ruleset.sources, { log, emit });
+			if (args.limit > 0) titles = titles.slice(0, args.limit);
+			fingerprint = rulesetFingerprint(rulesetForHash, titles);
+			if (file.fingerprint !== fingerprint) {
+				throw new Error('选中清单与当前规则集/页面清单不一致（指纹不匹配），请重新扫描后再选');
+			}
+		}
+	} else {
+		titles = await resolveTitles(api, ruleset.sources, { log, emit });
+		if (args.limit > 0) titles = titles.slice(0, args.limit);
+		log(`待处理页面 ${titles.length} 个`);
+		if (titles.length === 0) {
+			emit({ type: 'done', summary: { scanned: 0, hits: 0 } });
+			return;
+		}
+		fingerprint = rulesetFingerprint(rulesetForHash, titles);
+	}
 	const interval = args.interval ?? ruleset.options.interval;
 
 	if (args.scanOnly) {
 		await runScan({ api, wiki, ruleset, titles, fingerprint, emit, log });
 		return;
 	}
-	await runExecute({ api, wiki, ruleset, titles, fingerprint, interval, args, emit, log, dryRun: args.dryRun });
+	await runExecute({ api, wiki, ruleset, titles, fingerprint, interval, args, emit, log, dryRun: args.dryRun, selection });
 }
 
 async function loadRulesetText(args: CliArgs): Promise<string> {
@@ -481,11 +513,12 @@ interface ExecuteContext extends ScanContext {
 	interval: number;
 	args: CliArgs;
 	dryRun: boolean;
+	/** 已读入并校验过的选中清单（page → key → 扫描时的实例指纹）；全量执行时为 undefined */
+	selection?: Map<string, Map<string, string>>;
 }
 
 async function runExecute(context: ExecuteContext): Promise<void> {
-	const { api, wiki, ruleset, titles, fingerprint, emit, log, interval, args, dryRun } = context;
-	const selection = loadSelection(args.instances, fingerprint);
+	const { api, wiki, ruleset, titles, fingerprint, emit, log, interval, args, dryRun, selection } = context;
 	const path = checkpointPath('data/checkpoint', wiki, fingerprint);
 	const checkpoint = args.reset ? { version: 1 as const, fingerprint, done: [] } : loadCheckpoint(path, fingerprint);
 	const done = new Set(checkpoint.done);
@@ -560,14 +593,16 @@ async function runExecute(context: ExecuteContext): Promise<void> {
 	emit({ type: 'done', summary });
 }
 
-/** 读选中清单并校验指纹；返回 page → (key → 扫描时的实例指纹) */
-function loadSelection(file: string | undefined, fingerprint: string): Map<string, Map<string, string>> | undefined {
-	if (file === undefined) return undefined;
+/** 读选中清单文件并做形状校验 */
+function readSelectionFile(file: string): SelectionFile {
 	const parsed = JSON.parse(readFileSync(file, 'utf8')) as SelectionFile;
 	if (parsed.version !== 1 || !Array.isArray(parsed.items)) throw new Error('选中清单格式不对');
-	if (parsed.fingerprint !== fingerprint) {
-		throw new Error('选中清单与当前规则集/页面清单不一致（指纹不匹配），请重新扫描后再选');
-	}
+	if (parsed.items.length === 0) throw new Error('选中清单里没有可执行的条目');
+	return parsed;
+}
+
+/** 选中清单 → page → (key → 扫描时的实例指纹) */
+function selectionMap(parsed: SelectionFile): Map<string, Map<string, string>> {
 	const map = new Map<string, Map<string, string>>();
 	for (const item of parsed.items) {
 		const key = item.kind === 'addition' ? additionKey(item.opId) : instanceKey(item.opId, Number(item.occurrence ?? 0));

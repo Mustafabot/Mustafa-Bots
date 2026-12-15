@@ -80,6 +80,20 @@ test('写入返回文件名，读回内容一致', () => {
 		assert.ok(loaded);
 		assert.equal(loaded.scanned, 2);
 		assert.equal(loaded.pages[0]!.instances[0]!.key, 'op1#1');
+		assert.match(loaded.rulesetHash ?? '', /^[0-9a-f]{40}$/);
+	});
+});
+
+test('旧扫描结果没有 rulesetHash 时读取补算', () => {
+	withTempDir((dir) => {
+		const result = makeResult('abcdef0123456789', 1000);
+		delete result.rulesetHash;
+		assert.equal('rulesetHash' in result, false);
+		const name = scanFileName('zh', result.fingerprint);
+		writeFileSync(join(dir, name), JSON.stringify(result));
+		const loaded = readScanResult(dir, name);
+		assert.ok(loaded);
+		assert.match(loaded.rulesetHash ?? '', /^[0-9a-f]{40}$/);
 	});
 });
 
