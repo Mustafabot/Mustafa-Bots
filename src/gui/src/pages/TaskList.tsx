@@ -85,7 +85,7 @@ export function TaskList(): React.JSX.Element {
 			<div className="cards">
 				{descriptors === null && <p className="hint">加载中…</p>}
 				{descriptors?.map((descriptor) => (
-					// 有专属页的任务（文本替换、URL 上传）直达该页，其余走通用运行页
+					// 有专属页的任务直达该页，其余走通用运行页
 					<a className="card" key={descriptor.id} href={descriptor.page === undefined ? `#/task/${descriptor.id}` : `#/${descriptor.page}`}>
 						<div className="card-top">
 							<span className="card-icon">

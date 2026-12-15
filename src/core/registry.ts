@@ -126,6 +126,7 @@ export const DESCRIPTORS: TaskDescriptor[] = [
 		label: '链入刷新',
 		entry: 'src/purge/PurgeBacklinks.ts',
 		style: 'space',
+		page: 'purge-backlinks',
 		progressFlag: '--progress-json',
 		quietFlag: '--quiet',
 		params: [

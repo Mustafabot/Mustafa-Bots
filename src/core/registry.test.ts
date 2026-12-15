@@ -44,6 +44,7 @@ test('有专属页的任务标出路由名', () => {
 	assert.equal(findDescriptor('url-upload')?.page, 'url-upload');
 	assert.equal(findDescriptor('file-restore')?.page, 'file-restore');
 	assert.equal(findDescriptor('link-replace')?.page, 'link-replace');
+	assert.equal(findDescriptor('purge-backlinks')?.page, 'purge-backlinks');
 	assert.equal(findDescriptor('auto-patrol')?.page, undefined);
 });
 
@@ -59,8 +60,8 @@ test('链入刷新：页面标题是必填位置参数，排在开关之前', ()
 	const descriptor = findDescriptor('purge-backlinks')!;
 	assert.equal(descriptor.entry, 'src/purge/PurgeBacklinks.ts');
 	assert.equal(descriptor.style, 'space');
-	// 无专属页、无需配置：卡片直达通用运行页
-	assert.equal(descriptor.page, undefined);
+	// 专属页直达链入刷新页；无需配置
+	assert.equal(descriptor.page, 'purge-backlinks');
 	assert.equal(descriptor.configFileFlag, undefined);
 
 	const argv = buildArgv(descriptor, { title: '萌娘百科', '--concurrency': 5, '--nulledit': true, '--dry-run': false });
