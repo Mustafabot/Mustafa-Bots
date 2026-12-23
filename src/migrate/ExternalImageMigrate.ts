@@ -1202,16 +1202,7 @@ function extractSizeFromStyle(style: string): { width?: number; height?: number 
 	return result;
 }
 
-/**
- * wikiparser-node 的 `getAttribute` 是内部 API，此函数封装类型转换以避免散落的 `as any`。
- */
-function getInternalParserAttributes(refNode: Parser.Token): { config: Parser.Config; include: boolean } {
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	const node = refNode as any;
-	return { config: node.getAttribute('config'), include: node.getAttribute('include') };
-}
-
-function buildImgParserFunction(filename: string, attributes: Record<string, string>, refNode: Parser.Token): Parser.Token {
+function buildImgParserFunction(filename: string, attributes: Record<string, string>): Parser.Token {
 	const imgName = filename.replace(/^File:/i, '');
 	let wikitext = `{{#img:{{filepath:${imgName}}}`;
 	for (const [key, value] of Object.entries(attributes)) {
@@ -1222,14 +1213,14 @@ function buildImgParserFunction(filename: string, attributes: Record<string, str
 
 	wikitext += '}}';
 
-	const { config: nodeConfig, include } = getInternalParserAttributes(refNode);
-	const root = Parser.parse(wikitext, include, 7, nodeConfig);
+	// 与页面正文一致：本模块固定 Parser.config = 'moegirl'，且正文均按非嵌入语义解析
+	const root = Parser.parse(wikitext, false, 7);
 	return root.children[0] as Parser.Token;
 }
 
-function buildInternalFileLink(filename: string, attributes: Record<string, string>, refNode: Parser.Token): Parser.Token {
+function buildInternalFileLink(filename: string, attributes: Record<string, string>): Parser.Token {
 	if (!canMapStyleToWiki(attributes.style)) {
-		return buildImgParserFunction(filename, attributes, refNode);
+		return buildImgParserFunction(filename, attributes);
 	}
 
 	const imgName = filename.replace(/^File:/i, '');
@@ -1285,11 +1276,8 @@ function buildInternalFileLink(filename: string, attributes: Record<string, stri
 
 	const wikitext = `[[${parts.join('|')}]]`;
 
-	const { config: nodeConfig, include } = getInternalParserAttributes(refNode);
-	const root = Parser.parse(wikitext, include, 7, nodeConfig);
-	const parserNode = root.children[0] as Parser.Token;
-
-	return parserNode;
+	const root = Parser.parse(wikitext, false, 7);
+	return root.children[0] as Parser.Token;
 }
 
 function replaceImageNodes(parsed: Parser.Token, issues: ImageIssue[], urlToFilename: Map<string, string>): string {
@@ -1297,7 +1285,7 @@ function replaceImageNodes(parsed: Parser.Token, issues: ImageIssue[], urlToFile
 		const filename = urlToFilename.get(issue.src);
 		if (!filename) continue;
 
-		const fileNode = buildInternalFileLink(filename, issue.attributes, parsed);
+		const fileNode = buildInternalFileLink(filename, issue.attributes);
 		issue.node.replaceWith(fileNode);
 	}
 
@@ -1333,7 +1321,7 @@ function buildTemplateImageReplacement(
 		if (styleParam) styleParts.push(styleParam);
 		const attributes: Record<string, string> = { style: styleParts.join(';') + ';' };
 		if (classVal) attributes['class'] = classVal;
-		return buildInternalFileLink(filename, attributes, templateNode);
+		return buildInternalFileLink(filename, attributes);
 	}
 
 	// replacement === 'thumb'
@@ -1379,8 +1367,7 @@ function buildTemplateImageReplacement(
 	}
 
 	const wikitext = `[[${parts.join('|')}]]`;
-	const { config: nodeConfig, include } = getInternalParserAttributes(templateNode);
-	const root = Parser.parse(wikitext, include, 7, nodeConfig);
+	const root = Parser.parse(wikitext, false, 7);
 	return root.children[0] as Parser.Token;
 }
 
